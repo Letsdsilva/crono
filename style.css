@@ -1,4 +1,3 @@
-/* Estilos personalizados do aplicativo PM Estudos */
 /* Estilos personalizados do aplicativo PM Estudos • Rumo à Farda */
 
 body {
@@ -20,6 +19,16 @@ body {
   color: #0f172a;
 }
 
+/* Destaque suave para aulas concluídas */
+.lesson-done {
+  transition: all 0.2s ease;
+}
+
+/* Destaque quando o ciclo de 7 aulas libera o simulado */
+.simulado-ready {
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -37,5 +46,3 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
-
-  
