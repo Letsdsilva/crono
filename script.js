@@ -212,14 +212,7 @@ function saveState() {
 }
 
 function getEffectiveTodayISO() {
-  const realToday = toISO(new Date());
-  if (realToday >= START_DATE_ISO && realToday <= EXAM_DATE_ISO) {
-    if (realToday > appState.simulatedToday) {
-      appState.simulatedToday = realToday;
-      saveState();
-    }
-  }
-  return appState.simulatedToday;
+  return appState.simulatedToday || START_DATE_ISO;
 }
 
 function getEffectiveTodayIndex() {
@@ -229,16 +222,19 @@ function getEffectiveTodayIndex() {
 }
 
 function getApiKey() {
-  return (appState.customApiKey && appState.customApiKey.trim()) || "";
+  return (appState.customApiKey && appState.customApiKey.trim()) || '';
 }
 
 function saveApiKey() {
-  const val = document.getElementById('api-key-input').value.trim();
-  appState.customApiKey = val;
+  const input = document.getElementById('api-key-input');
+  if (!input) return;
+  appState.customApiKey = input.value.trim();
   saveState();
   const status = document.getElementById('api-key-status');
-  status.classList.remove('hidden');
-  setTimeout(() => status.classList.add('hidden'), 3000);
+  if (status) {
+    status.classList.remove('hidden');
+    setTimeout(() => status.classList.add('hidden'), 3000);
+  }
 }
 
 function requestNotificationPermission() {
@@ -297,24 +293,14 @@ function evaluateProgress() {
       }
     });
 
-    if (dayObj.iso < todayISO) {
-      if (dayCompletedCount === 0) {
-        missedDays.push(dayObj);
-        currentStreak = 0;
-      } else {
-        currentStreak += 1;
-      }
-    } else if (dayObj.iso === todayISO && dayCompletedCount > 0) {
+    if (dayCompletedCount > 0) {
       currentStreak += 1;
     }
   });
 
-  const penaltyXP = missedDays.length * PENALTY_MISSED_DAY;
-  const netXP = Math.max(0, earnedXP - penaltyXP);
-
   return {
     todayISO,
-    netXP,
+    netXP: earnedXP,
     missedDays,
     currentStreak,
     subjectStats
@@ -344,29 +330,18 @@ function renderApp() {
   document.getElementById('rank-badge').textContent = badge;
 
   const alertBox = document.getElementById('inactivity-alert');
-  if (stats.missedDays.length > 0) {
-    alertBox.classList.remove('hidden');
-    const lastMissed = stats.missedDays[stats.missedDays.length - 1];
-    const quoteIdx = stats.missedDays.length % HARD_INSTRUCTOR_QUOTES.length;
-    document.getElementById('missed-days-badge').textContent =
-      `${stats.missedDays.length} ${stats.missedDays.length === 1 ? 'dia perdido' : 'dias perdidos'} (-${stats.missedDays.length * PENALTY_MISSED_DAY} XP)`;
-    document.getElementById('inactivity-message').textContent =
-      `Você não apareceu para estudar em ${stats.missedDays.length} ${stats.missedDays.length === 1 ? 'data' : 'datas'} (última falta: ${lastMissed.brDate}). Sua ofensiva foi zerada e seu atraso ficou registrado no histórico.`;
-    document.getElementById('inactivity-hard-quote').textContent = HARD_INSTRUCTOR_QUOTES[quoteIdx];
-  } else {
-    alertBox.classList.add('hidden');
-  }
+  alertBox.classList.add('hidden');
 
   document.getElementById('btn-prev-day').disabled = viewingDayIndex <= 0;
   const btnNext = document.getElementById('btn-next-day');
-  if (viewingDayIndex >= todayIndex) {
+  if (viewingDayIndex >= CLOSED_SCHEDULE.length - 1) {
     btnNext.disabled = true;
-    btnNext.innerHTML = '<span>Próximo 🔒</span>';
-    btnNext.title = 'Bloqueado! Você só pode ver o próximo dia quando a data chegar.';
+    btnNext.innerHTML = '<span>Fim</span>';
+    btnNext.title = 'Último dia do cronograma';
   } else {
     btnNext.disabled = false;
     btnNext.innerHTML = '<span>Próximo →</span>';
-    btnNext.title = 'Avançar para o próximo dia liberado';
+    btnNext.title = 'Ir para o próximo dia';
   }
 
   document.getElementById('day-number-badge').textContent = `Dia ${currentDay.dayNumber} de ${CLOSED_SCHEDULE.length}`;
@@ -376,7 +351,6 @@ function renderApp() {
   const totalCount = currentDay.tasks.length;
   const isToday = currentDay.iso === stats.todayISO;
   const isPast = currentDay.iso < stats.todayISO;
-  const isOverdue = isPast && doneCount === 0;
   const isComplete = doneCount === totalCount;
 
   const statusPill = document.getElementById('day-status-pill');
@@ -391,26 +365,20 @@ function renderApp() {
     document.getElementById('ai-review-box').classList.add('hidden');
   }
 
-  if (isOverdue) {
-    statusPill.textContent = 'ATRASADO • FALTA';
-    statusPill.className = 'text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-md bg-rose-600 text-white';
-    missionCard.className = 'bg-white border-2 border-rose-500 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 transition-all';
-    overdueBanner.classList.remove('hidden');
-  } else if (isComplete) {
+  overdueBanner.classList.add('hidden');
+
+  if (isComplete) {
     statusPill.textContent = 'CONCLUÍDO ✓';
     statusPill.className = 'text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800';
     missionCard.className = 'bg-white border-2 border-emerald-400 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 transition-all';
-    overdueBanner.classList.add('hidden');
   } else if (isToday) {
     statusPill.textContent = 'MISSÃO DE HOJE';
     statusPill.className = 'text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800';
     missionCard.className = 'bg-white border-2 border-slate-900 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 transition-all';
-    overdueBanner.classList.add('hidden');
   } else {
-    statusPill.textContent = 'REVISÃO';
+    statusPill.textContent = 'DISPONÍVEL';
     statusPill.className = 'text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700';
     missionCard.className = 'bg-white border-2 border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 transition-all';
-    overdueBanner.classList.add('hidden');
   }
 
   const simCta = document.getElementById('simulado-day-cta');
@@ -495,22 +463,18 @@ function renderSubjectsProgress(subjectStats) {
 function toggleTask(taskId, isChecked) {
   if (isChecked) {
     appState.completedTasks[taskId] = true;
-    showToast('+10 XP', 'Lição concluída!');
+    showToast('+10 XP', 'Lição marcada como concluída!');
   } else {
     delete appState.completedTasks[taskId];
+    showToast('Desmarcado', 'Lição desmarcada.');
   }
   saveState();
   renderApp();
 }
 
 function changeViewingDay(delta) {
-  const todayIndex = getEffectiveTodayIndex();
   const nextIndex = viewingDayIndex + delta;
-  if (nextIndex < 0) return;
-  if (nextIndex > todayIndex) {
-    showToast('🔒 Bloqueado', 'Você não pode ver o cronograma dos próximos dias!');
-    return;
-  }
+  if (nextIndex < 0 || nextIndex >= CLOSED_SCHEDULE.length) return;
   viewingDayIndex = nextIndex;
   renderApp();
 }
@@ -526,21 +490,11 @@ function advanceOneDay() {
     showToast('🏁 Fim', 'Você já chegou à data da prova (27/02/2027)!');
     return;
   }
-  const prevDayObj = CLOSED_SCHEDULE[getEffectiveTodayIndex()];
-  const prevDone = prevDayObj.tasks.filter(t => appState.completedTasks[t.id]).length;
-
   appState.simulatedToday = nextISO;
   saveState();
   viewingDayIndex = getEffectiveTodayIndex();
   renderApp();
-
-  if (prevDone === 0) {
-    const stats = evaluateProgress();
-    triggerHardReminderNotification(stats.missedDays.length);
-    showToast('🚨 FALTA!', 'Você pulou um dia sem estudar! -15 XP.');
-  } else {
-    showToast('📅 Novo Dia', `Liberado: ${formatBR(nextISO)}`);
-  }
+  showToast('📅 Novo Dia', `Data atualizada para ${formatBR(nextISO)}`);
 }
 
 let noteTimeout;
@@ -609,35 +563,17 @@ function openCalendarModal() {
   container.innerHTML = CLOSED_SCHEDULE.map(d => {
     const done = d.tasks.filter(t => appState.completedTasks[t.id]).length;
     const total = d.tasks.length;
-    const isFuture = d.iso > todayISO;
     const isToday = d.iso === todayISO;
-    const isOverdue = d.iso < todayISO && done === 0;
     const isComplete = done === total;
-
-    if (isFuture) {
-      return `
-        <div class="p-3 rounded-xl border border-slate-200 bg-slate-100/80 text-left opacity-70 cursor-not-allowed select-none">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-slate-500">${d.brDate}</span>
-            <span class="text-xs font-extrabold text-slate-500">🔒</span>
-          </div>
-          <p class="text-[11px] font-semibold text-slate-400 mt-0.5">${d.weekdayName}</p>
-          <span class="inline-block mt-1.5 text-[10px] font-extrabold uppercase text-slate-500">Missão Confidencial</span>
-        </div>
-      `;
-    }
 
     let styleClass = 'border-slate-200 bg-white hover:border-slate-400';
     let label = `Dia ${d.dayNumber} • ${done}/${total}`;
     if (isToday) {
       styleClass = 'border-slate-900 bg-slate-900 text-white';
       label = `HOJE • ${done}/${total}`;
-    } else if (isOverdue) {
-      styleClass = 'border-rose-300 bg-rose-50 text-rose-900';
-      label = 'FALTA (-15 XP)';
     } else if (isComplete) {
       styleClass = 'border-emerald-300 bg-emerald-50 text-emerald-900';
-      label = 'REVISAR ✓';
+      label = 'CONCLUÍDO ✓';
     }
 
     return `
@@ -663,11 +599,7 @@ function closeCalendarModal() {
 }
 
 function selectDayFromCalendar(idx) {
-  const todayIndex = getEffectiveTodayIndex();
-  if (idx > todayIndex) {
-    showToast('🔒 Bloqueado', 'Dias futuros são confidenciais!');
-    return;
-  }
+  if (idx < 0 || idx >= CLOSED_SCHEDULE.length) return;
   viewingDayIndex = idx;
   closeCalendarModal();
   renderApp();
@@ -705,30 +637,30 @@ Nível: Ensino Médio (Concurso Soldado PM).`;
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: {
-      responseMimeType: "application/json",
+      responseMimeType: 'application/json',
       responseSchema: {
-        type: "OBJECT",
+        type: 'OBJECT',
         properties: {
           questoes: {
-            type: "ARRAY",
+            type: 'ARRAY',
             items: {
-              type: "OBJECT",
+              type: 'OBJECT',
               properties: {
-                numero: { type: "INTEGER" },
-                materia: { type: "STRING" },
-                enunciado: { type: "STRING" },
+                numero: { type: 'INTEGER' },
+                materia: { type: 'STRING' },
+                enunciado: { type: 'STRING' },
                 alternativas: {
-                  type: "ARRAY",
-                  items: { type: "STRING" }
+                  type: 'ARRAY',
+                  items: { type: 'STRING' }
                 },
-                corretaIndex: { type: "INTEGER" },
-                explicacao: { type: "STRING" }
+                corretaIndex: { type: 'INTEGER' },
+                explicacao: { type: 'STRING' }
               },
-              required: ["numero", "materia", "enunciado", "alternativas", "corretaIndex", "explicacao"]
+              required: ['numero', 'materia', 'enunciado', 'alternativas', 'corretaIndex', 'explicacao']
             }
           }
         },
-        required: ["questoes"]
+        required: ['questoes']
       }
     }
   };
@@ -817,222 +749,177 @@ function submitSimulado() {
 
     return `
       <div class="p-4 rounded-xl border ${isRight ? 'bg-emerald-50/60 border-emerald-200' : 'bg-rose-50/60 border-rose-200'} space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-extrabold ${isRight ? 'text-emerald-800' : 'text-rose-800'}">
-            ${isRight ? '✅ Acertou' : '❌ Errou'} • Questão ${idx + 1} (${q.materia})
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-extrabold uppercase ${isRight ? 'text-emerald-800' : 'text-rose-800'}">
+            ${isRight ? '✓ Acertou' : '✕ Errou'} • Questão ${q.numero || idx + 1} (${q.materia})
           </span>
-          <span class="text-xs font-bold text-slate-700">
-            Sua: ${letters[userChoice]} | Gabarito: ${letters[q.corretaIndex]}
-          </span>
+          <span class="text-xs font-bold text-slate-700">Gabarito: ${letters[q.corretaIndex]}</span>
         </div>
-        <p class="text-xs text-slate-700 leading-relaxed">${q.explicacao}</p>
+        <p class="text-xs sm:text-sm font-semibold text-slate-900">${q.enunciado}</p>
+        <p class="text-xs text-slate-700 leading-relaxed"><strong>Explicação:</strong> ${q.explicacao}</p>
       </div>
     `;
   }).join('');
 
-  const score = Math.round((correctCount / currentSimuladoQuestions.length) * 100);
+  const totalQ = currentSimuladoQuestions.length;
+  const score = Math.round((correctCount / totalQ) * 100);
+
   document.getElementById('simulado-final-score').textContent = score;
-  document.getElementById('simulado-review-list').innerHTML = reviewHtml;
-
-  let verdict = 'REPROVADO NO SIMULADO • ACORDA!';
-  let feedback = 'Nota abaixo do mínimo de corte (50 pontos). Se fosse hoje, você estaria eliminado. Revise cada erro abaixo imediatamente!';
-  if (score >= 80) {
-    verdict = 'EXCELENTE • PADRÃO APROVAÇÃO!';
-    feedback = 'Desempenho de elite! Mantenha a constância e não baixe a guarda até 27/02/2027.';
-  } else if (score >= 60) {
-    verdict = 'NA BRIGA • PRECISA LAPIDAR';
-    feedback = 'Você passou da nota mínima, mas na PM cada ponto define sua classificação. Ataque as matérias em que errou!';
-  }
-
-  document.getElementById('simulado-verdict-title').textContent = verdict;
-  document.getElementById('simulado-instructor-feedback').textContent = feedback;
+  document.getElementById('simulado-verdict-title').textContent =
+    `Você acertou ${correctCount} de ${totalQ} questões`;
+  document.getElementById('simulado-instructor-feedback').textContent =
+    score >= 70
+      ? 'Bom desempenho! Mantenha o ritmo e revise os pontos que geraram dúvida.'
+      : 'Atenção: revise os tópicos errados no caderno de erros e resolva mais questões.';
 
   const tipsList = document.getElementById('simulado-tips-list');
-  const weakSubjects = Object.entries(wrongBySubject).sort((a, b) => b[1] - a[1]);
+  const weakSubjects = Object.entries(wrongBySubject);
   if (weakSubjects.length === 0) {
-    tipsList.innerHTML = '<li>Você gabaritou o simulado! Aumente o nível fazendo o simulado de 15 questões e cronometrando o tempo de prova.</li>';
+    tipsList.innerHTML = '<li>Excelente domínio geral! Continue fazendo revisões periódicas.</li>';
   } else {
-    tipsList.innerHTML = weakSubjects.map(([subj, errs]) =>
-      `<li><strong>${subj} (${errs} ${errs === 1 ? 'erro' : 'erros'}):</strong> Refaça 20 questões específicas desta matéria e anote os conceitos errados no caderno de revisão.</li>`
+    tipsList.innerHTML = weakSubjects.map(([subj, qty]) =>
+      `<li>Reforce <strong>${subj}</strong> (${qty} ${qty === 1 ? 'erro' : 'erros'} neste simulado) com teoria rápida e +15 questões.</li>`
     ).join('');
   }
+
+  document.getElementById('simulado-review-list').innerHTML = reviewHtml;
+  document.getElementById('simulado-result-box').classList.remove('hidden');
 
   appState.simuladoHistory.unshift({
     date: formatBR(getEffectiveTodayISO()),
     score,
-    correctCount,
-    total: currentSimuladoQuestions.length
+    correct: correctCount,
+    total: totalQ
   });
   saveState();
   renderSimuladoHistory();
-
-  document.getElementById('simulado-quiz-container').classList.add('hidden');
-  const resultBox = document.getElementById('simulado-result-box');
-  resultBox.classList.remove('hidden');
-  resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function renderSimuladoHistory() {
   const box = document.getElementById('simulado-history-box');
   const list = document.getElementById('simulado-history-list');
-  if (!appState.simuladoHistory || appState.simuladoHistory.length === 0) {
+  if (!box || !list) return;
+
+  if (!appState.simuladoHistory.length) {
     box.classList.add('hidden');
     return;
   }
+
   box.classList.remove('hidden');
-  list.innerHTML = appState.simuladoHistory.slice(0, 8).map(item => `
-    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-      <div>
-        <p class="text-xs sm:text-sm font-bold text-slate-900">Simulado PM • ${item.correctCount}/${item.total} acertos</p>
-        <span class="text-[11px] text-slate-500">Realizado em ${item.date}</span>
-      </div>
-      <span class="px-3 py-1 rounded-lg text-xs font-extrabold shrink-0 ${
-        item.score >= 60 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-      }">
-        ${item.score}/100
-      </span>
+  list.innerHTML = appState.simuladoHistory.slice(0, 10).map(item => `
+    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm">
+      <span class="font-semibold text-slate-700">${item.date} • ${item.correct}/${item.total} acertos</span>
+      <span class="font-extrabold text-slate-900">${item.score}/100</span>
     </div>
   `).join('');
 }
 
 function populateEssayTopics() {
   const select = document.getElementById('essay-topic-select');
-  PM_ESSAY_TOPICS.forEach(topic => {
+  if (!select) return;
+  PM_ESSAY_TOPICS.forEach((topic, idx) => {
     const opt = document.createElement('option');
     opt.value = topic;
-    opt.textContent = topic;
+    opt.textContent = `${idx + 1}. ${topic}`;
     select.appendChild(opt);
   });
 }
 
-function selectPresetTopic(value) {
-  if (value) document.getElementById('essay-topic').value = value;
+function selectPresetTopic(val) {
+  const input = document.getElementById('essay-topic');
+  if (input && val) input.value = val;
 }
 
 function pickRandomTopic() {
-  const randomIndex = Math.floor(Math.random() * PM_ESSAY_TOPICS.length);
-  const chosen = PM_ESSAY_TOPICS[randomIndex];
-  document.getElementById('essay-topic-select').value = chosen;
-  document.getElementById('essay-topic').value = chosen;
-  showToast('🎲 Tema Sorteado', 'Prepare a folha do caderno!');
+  const idx = Math.floor(Math.random() * PM_ESSAY_TOPICS.length);
+  const topic = PM_ESSAY_TOPICS[idx];
+  const select = document.getElementById('essay-topic-select');
+  const input = document.getElementById('essay-topic');
+  if (select) select.value = topic;
+  if (input) input.value = topic;
 }
 
 function updateWordCount() {
-  const text = document.getElementById('essay-text').value.trim();
-  const words = text ? text.split(/\s+/).length : 0;
-  document.getElementById('word-count').textContent = `${words} ${words === 1 ? 'palavra' : 'palavras'}`;
+  const textarea = document.getElementById('essay-text');
+  const counter = document.getElementById('word-count');
+  if (!textarea || !counter) return;
+  const words = textarea.value.trim() ? textarea.value.trim().split(/\s+/).length : 0;
+  counter.textContent = `${words} ${words === 1 ? 'palavra' : 'palavras'}`;
 }
 
 function handleFileUpload(event) {
-  const file = event.target.files[0];
+  const file = event.target.files?.[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = function (e) {
-    document.getElementById('essay-text').value = e.target.result;
-    updateWordCount();
+  reader.onload = e => {
+    const textarea = document.getElementById('essay-text');
+    if (textarea) {
+      textarea.value = String(e.target?.result || '');
+      updateWordCount();
+    }
   };
-  reader.readAsText(file, 'UTF-8');
+  reader.readAsText(file);
 }
 
 function handleImageUpload(event) {
-  const file = event.target.files[0];
+  const file = event.target.files?.[0];
   if (!file) return;
-  document.getElementById('essay-error').classList.add('hidden');
-
   const reader = new FileReader();
-  reader.onload = function (e) {
-    const img = new Image();
-    img.onload = function () {
-      const canvas = document.createElement('canvas');
-      const MAX_DIMENSION = 1600;
-      let width = img.width;
-      let height = img.height;
-
-      if (width > height && width > MAX_DIMENSION) {
-        height = Math.round((height * MAX_DIMENSION) / width);
-        width = MAX_DIMENSION;
-      } else if (height > MAX_DIMENSION) {
-        width = Math.round((width * MAX_DIMENSION) / height);
-        height = MAX_DIMENSION;
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, width, height);
-
-      const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      uploadedEssayImage = {
-        base64: compressedDataUrl.split(',')[1],
-        mimeType: 'image/jpeg',
-        fileName: file.name
-      };
-
-      document.getElementById('photo-preview-img').src = compressedDataUrl;
-      document.getElementById('photo-file-name').textContent = file.name;
-      document.getElementById('photo-upload-controls').classList.add('hidden');
-      document.getElementById('photo-preview-container').classList.remove('hidden');
+  reader.onload = e => {
+    const dataUrl = String(e.target?.result || '');
+    const base64 = dataUrl.split(',')[1] || '';
+    uploadedEssayImage = {
+      name: file.name,
+      mimeType: file.type || 'image/jpeg',
+      base64
     };
-    img.src = e.target.result;
+    const previewContainer = document.getElementById('photo-preview-container');
+    const previewImg = document.getElementById('photo-preview-img');
+    const fileNameEl = document.getElementById('photo-file-name');
+    if (previewImg) previewImg.src = dataUrl;
+    if (fileNameEl) fileNameEl.textContent = file.name;
+    if (previewContainer) previewContainer.classList.remove('hidden');
   };
   reader.readAsDataURL(file);
 }
 
 function clearUploadedImage() {
   uploadedEssayImage = null;
-  document.getElementById('essay-camera-input').value = '';
-  document.getElementById('essay-gallery-input').value = '';
-  document.getElementById('photo-preview-img').src = '';
-  document.getElementById('photo-preview-container').classList.add('hidden');
-  document.getElementById('photo-upload-controls').classList.remove('hidden');
-}
-
-async function fetchWithBackoff(url, options, maxRetries = 3) {
-  let delay = 1000;
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      const response = await fetch(url, options);
-      if (response.ok) return response;
-      if (response.status === 429 || response.status >= 500) {
-        await new Promise(res => setTimeout(res, delay));
-        delay *= 2;
-        continue;
-      }
-      throw new Error(`Erro na API: ${response.status}`);
-    } catch (err) {
-      if (i === maxRetries - 1) throw err;
-      await new Promise(res => setTimeout(res, delay));
-      delay *= 2;
-    }
-  }
+  const previewContainer = document.getElementById('photo-preview-container');
+  const previewImg = document.getElementById('photo-preview-img');
+  if (previewImg) previewImg.src = '';
+  if (previewContainer) previewContainer.classList.add('hidden');
+  const camInput = document.getElementById('essay-camera-input');
+  const galInput = document.getElementById('essay-gallery-input');
+  if (camInput) camInput.value = '';
+  if (galInput) galInput.value = '';
 }
 
 async function correctEssay() {
-  const errEl = document.getElementById('essay-error');
-  errEl.classList.add('hidden');
+  const errBox = document.getElementById('essay-error');
+  errBox.classList.add('hidden');
 
   const apiKey = getApiKey();
   if (!apiKey) {
-    errEl.textContent = '⚠️ Configure sua Chave API Gemini no botão "📲 App / IA" no topo da tela para corrigir a redação.';
-    errEl.classList.remove('hidden');
+    errBox.textContent = '⚠️ Configure sua Chave API Gemini no botão "📲 App / IA" no topo da tela para corrigir a redação.';
+    errBox.classList.remove('hidden');
     return;
   }
 
-  const topic = document.getElementById('essay-topic').value.trim();
-  const text = document.getElementById('essay-text').value.trim();
+  const topic = (document.getElementById('essay-topic')?.value || '').trim();
+  const essayText = (document.getElementById('essay-text')?.value || '').trim();
 
-  if (!uploadedEssayImage && (!text || text.length < 50)) {
-    errEl.textContent = 'Envie uma foto da sua redação no caderno ou digite/cole um texto com pelo menos 50 caracteres.';
-    errEl.classList.remove('hidden');
+  if (!uploadedEssayImage && !essayText) {
+    errBox.textContent = 'Envie uma foto da redação ou digite/cole o texto antes de corrigir.';
+    errBox.classList.remove('hidden');
     return;
   }
 
   const btn = document.getElementById('btn-correct-essay');
   const btnText = document.getElementById('btn-correct-text');
   const spinner = document.getElementById('btn-correct-spinner');
-
   btn.disabled = true;
-  btnText.textContent = uploadedEssayImage ? 'Lendo manuscrito e corrigindo...' : 'Corrigindo...';
+  btnText.textContent = 'Corrigindo...';
   spinner.classList.remove('hidden');
 
   const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
@@ -1045,78 +932,58 @@ async function correctEssay() {
         data: uploadedEssayImage.base64
       }
     });
-    parts.push({
-      text: `Você é um corretor oficial de redações para concursos da Polícia Militar (PM) no Brasil.
-O candidato enviou uma FOTO de sua redação escrita à mão no caderno (para treinar sem corretor automático do celular).
-
-1. Transcreva fielmente todo o texto manuscrito da imagem no campo "transcricao", MANTENDO exatamente os erros de ortografia, acentuação, pontuação e rasuras visíveis.
-2. Avalie a redação rigorosamente de 0 a 100 no padrão dissertativo-argumentativo da PM.
-
-Tema: ${topic || 'Não informado (avalie o tema implícito)'}
-${text ? 'Texto complementar digitado:\n"""\n' + text + '\n"""' : ''}`
-    });
-  } else {
-    parts.push({
-      text: `Você é um corretor oficial de redações para concursos da Polícia Militar (PM) no Brasil.
-Avalie rigorosamente de 0 a 100 no padrão dissertativo-argumentativo da PM.
-
-Tema: ${topic || 'Não informado'}
-Texto:
-"""
-${text}
-"""`
-    });
   }
 
-  const payload = {
-    contents: [{ parts }],
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: {
-          transcricao: { type: "STRING" },
-          notaFinal: { type: "INTEGER" },
-          resumoGeral: { type: "STRING" },
-          gramatica: {
-            type: "OBJECT",
-            properties: { nota: { type: "INTEGER" }, comentario: { type: "STRING" } },
-            required: ["nota", "comentario"]
-          },
-          estrutura: {
-            type: "OBJECT",
-            properties: { nota: { type: "INTEGER" }, comentario: { type: "STRING" } },
-            required: ["nota", "comentario"]
-          },
-          argumentacao: {
-            type: "OBJECT",
-            properties: { nota: { type: "INTEGER" }, comentario: { type: "STRING" } },
-            required: ["nota", "comentario"]
-          },
-          pontosFortes: { type: "ARRAY", items: { type: "STRING" } },
-          ondeMelhorar: { type: "ARRAY", items: { type: "STRING" } }
-        },
-        required: ["notaFinal", "resumoGeral", "gramatica", "estrutura", "argumentacao", "pontosFortes", "ondeMelhorar"]
-      }
-    }
-  };
+  parts.push({
+    text: `Avalie esta redação dissertativa-argumentativa no padrão de concursos da Polícia Militar (0 a 100 pontos).
+Tema: ${topic || 'Não especificado'}.
+${essayText ? `Texto digitado:\n${essayText}` : 'Transcreva fielmente a redação manuscrita da imagem antes de avaliar.'}
+Retorne um JSON com: notaTotal (0-100), resumo, transcricao, gramaticaNota (0-30), gramaticaComentario, estruturaNota (0-30), estruturaComentario, temaNota (0-40), temaComentario.`
+  });
 
   try {
-    const response = await fetchWithBackoff(apiUrl, {
+    const res = await fetchWithBackoff(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: { responseMimeType: 'application/json' }
+      })
     });
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const parsed = JSON.parse(raw);
 
-    const result = await response.json();
-    const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawJson) throw new Error('Falha na resposta.');
+    document.getElementById('result-score').textContent = parsed.notaTotal ?? 0;
+    document.getElementById('result-summary').textContent = parsed.resumo || '';
+    document.getElementById('score-gramatica').textContent = `${parsed.gramaticaNota ?? 0}/30`;
+    document.getElementById('comment-gramatica').textContent = parsed.gramaticaComentario || '';
+    document.getElementById('score-estrutura').textContent = `${parsed.estruturaNota ?? 0}/30`;
+    document.getElementById('comment-estrutura').textContent = parsed.estruturaComentario || '';
 
-    const data = JSON.parse(rawJson);
-    renderEssayResult(data, !!uploadedEssayImage, topic || 'Tema livre');
-  } catch (error) {
-    errEl.textContent = 'Erro ao conectar com o corretor de IA. Verifique sua chave de API ou tente novamente.';
-    errEl.classList.remove('hidden');
+    const scoreTemaEl = document.getElementById('score-tema');
+    const commentTemaEl = document.getElementById('comment-tema');
+    if (scoreTemaEl) scoreTemaEl.textContent = `${parsed.temaNota ?? 0}/40`;
+    if (commentTemaEl) commentTemaEl.textContent = parsed.temaComentario || '';
+
+    const transBox = document.getElementById('transcription-box');
+    const transText = document.getElementById('result-transcription');
+    if (parsed.transcricao && transBox && transText) {
+      transText.textContent = parsed.transcricao;
+      transBox.classList.remove('hidden');
+    }
+
+    document.getElementById('essay-result').classList.remove('hidden');
+    appState.essayHistory.unshift({
+      date: formatBR(getEffectiveTodayISO()),
+      topic: topic || 'Tema Livre',
+      score: parsed.notaTotal ?? 0
+    });
+    saveState();
+    renderEssayHistory();
+  } catch (e) {
+    errBox.textContent = 'Erro ao corrigir a redação. Verifique sua chave de API e tente novamente.';
+    errBox.classList.remove('hidden');
   } finally {
     btn.disabled = false;
     btnText.textContent = 'Corrigir Redação';
@@ -1124,178 +991,72 @@ ${text}
   }
 }
 
-function renderEssayResult(data, hasImage, topicUsed) {
-  document.getElementById('result-score').textContent = data.notaFinal;
-  document.getElementById('result-summary').textContent = data.resumoGeral;
-
-  const transcriptionBox = document.getElementById('transcription-box');
-  if (hasImage && data.transcricao && data.transcricao.trim().length > 0) {
-    document.getElementById('result-transcription').textContent = data.transcricao;
-    transcriptionBox.classList.remove('hidden');
-  } else {
-    transcriptionBox.classList.add('hidden');
-  }
-
-  document.getElementById('score-gramatica').textContent = `${data.gramatica.nota}/30`;
-  document.getElementById('comment-gramatica').textContent = data.gramatica.comentario;
-
-  document.getElementById('score-estrutura').textContent = `${data.estrutura.nota}/30`;
-  document.getElementById('comment-estrutura').textContent = data.estrutura.comentario;
-
-  document.getElementById('score-argumentacao').textContent = `${data.argumentacao.nota}/40`;
-  document.getElementById('comment-argumentacao').textContent = data.argumentacao.comentario;
-
-  document.getElementById('result-strengths').innerHTML = data.pontosFortes.map(i => `<li>${i}</li>`).join('');
-  document.getElementById('result-improvements').innerHTML = data.ondeMelhorar.map(i => `<li>${i}</li>`).join('');
-
-  appState.essayHistory.unshift({
-    date: formatBR(getEffectiveTodayISO()),
-    topic: topicUsed,
-    score: data.notaFinal
-  });
-  saveState();
-  renderEssayHistory();
-
-  const resultBox = document.getElementById('essay-result');
-  resultBox.classList.remove('hidden');
-  resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
 function renderEssayHistory() {
   const box = document.getElementById('essay-history-box');
   const list = document.getElementById('essay-history-list');
-  if (!appState.essayHistory || appState.essayHistory.length === 0) {
+  if (!box || !list) return;
+  if (!appState.essayHistory.length) {
     box.classList.add('hidden');
     return;
   }
   box.classList.remove('hidden');
-  list.innerHTML = appState.essayHistory.slice(0, 8).map(item => `
-    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-      <div class="min-w-0">
-        <p class="text-xs sm:text-sm font-bold text-slate-900 truncate">${item.topic}</p>
-        <span class="text-[11px] text-slate-500">Avaliada em ${item.date}</span>
-      </div>
-      <span class="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-extrabold shrink-0">
-        ${item.score}/100
-      </span>
+  list.innerHTML = appState.essayHistory.slice(0, 10).map(item => `
+    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm">
+      <span class="font-semibold text-slate-700 truncate pr-2">${item.date} • ${item.topic}</span>
+      <span class="font-extrabold text-slate-900 shrink-0">${item.score}/100</span>
     </div>
   `).join('');
 }
 
-function switchTab(tab) {
-  const secCronograma = document.getElementById('section-cronograma');
-  const secSimulado = document.getElementById('section-simulado');
-  const secRedacao = document.getElementById('section-redacao');
-
-  const btnCronograma = document.getElementById('tab-btn-cronograma');
-  const btnSimulado = document.getElementById('tab-btn-simulado');
-  const btnRedacao = document.getElementById('tab-btn-redacao');
-
-  secCronograma.classList.add('hidden');
-  secSimulado.classList.add('hidden');
-  secRedacao.classList.add('hidden');
-
-  const inactiveClass = 'flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all tab-inactive';
-  const activeClass = 'flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all tab-active';
-
-  btnCronograma.className = inactiveClass;
-  btnSimulado.className = inactiveClass;
-  btnRedacao.className = inactiveClass;
-
-  if (tab === 'cronograma') {
-    secCronograma.classList.remove('hidden');
-    btnCronograma.className = activeClass;
-  } else if (tab === 'simulado') {
-    secSimulado.classList.remove('hidden');
-    btnSimulado.className = activeClass;
-  } else {
-    secRedacao.classList.remove('hidden');
-    btnRedacao.className = activeClass;
-  }
+function switchTab(tabName) {
+  ['cronograma', 'simulado', 'redacao'].forEach(t => {
+    const sec = document.getElementById(`section-${t}`);
+    const btn = document.getElementById(`tab-btn-${t}`);
+    if (sec) sec.classList.toggle('hidden', t !== tabName);
+    if (btn) {
+      btn.className = btn.className
+        .replace('tab-active', '')
+        .replace('tab-inactive', '')
+        .trim() + ' ' + (t === tabName ? 'tab-active' : 'tab-inactive');
+    }
+  });
 }
 
 function openAppModal() {
-  document.getElementById('api-key-input').value = appState.customApiKey || '';
-  document.getElementById('app-modal').classList.remove('hidden');
+  const modal = document.getElementById('app-modal');
+  const input = document.getElementById('api-key-input');
+  if (input) input.value = appState.customApiKey || '';
+  if (modal) modal.classList.remove('hidden');
 }
 
 function closeAppModal() {
-  document.getElementById('app-modal').classList.add('hidden');
+  const modal = document.getElementById('app-modal');
+  if (modal) modal.classList.add('hidden');
 }
 
-function exportBackupCode() {
-  const code = btoa(unescape(encodeURIComponent(JSON.stringify(appState))));
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(code).then(() => {
-      alert('Código de backup copiado! Cole no seu WhatsApp para guardar.');
-    });
-  } else {
-    prompt('Copie o código abaixo:', code);
+function showToast(title, message) {
+  const toast = document.getElementById('toast-notification');
+  const titleEl = document.getElementById('toast-title');
+  const msgEl = document.getElementById('toast-message');
+  if (!toast || !titleEl || !msgEl) return;
+  titleEl.textContent = title;
+  msgEl.textContent = message;
+  toast.classList.remove('hidden');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+}
+
+async function fetchWithBackoff(url, options, retries = 3, delay = 700) {
+  for (let i = 0; i < retries; i++) {
+    const response = await fetch(url, options);
+    if (response.ok || i === retries - 1) return response;
+    await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
   }
 }
 
-function importBackupCode() {
-  const code = prompt('Cole aqui o seu código de backup:');
-  if (!code) return;
-  try {
-    const parsed = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
-    appState = {
-      completedTasks: parsed.completedTasks || {},
-      simulatedToday: parsed.simulatedToday || START_DATE_ISO,
-      dayNotes: parsed.dayNotes || {},
-      essayHistory: parsed.essayHistory || [],
-      simuladoHistory: parsed.simuladoHistory || [],
-      lastActiveRealDate: toISO(new Date()),
-      customApiKey: parsed.customApiKey || appState.customApiKey || ''
-    };
-    saveState();
-    viewingDayIndex = getEffectiveTodayIndex();
-    closeAppModal();
-    renderApp();
-    showToast('✅ Restaurado', 'Progresso recuperado!');
-  } catch (e) {
-    alert('Código de backup inválido.');
-  }
-}
-
-function resetAllProgress() {
-  if (!confirm('Tem certeza? Isso apagará todas as tarefas concluídas e voltará para 24/11/2026.')) return;
-  const keepKey = appState.customApiKey || '';
-  appState = {
-    completedTasks: {},
-    simulatedToday: START_DATE_ISO,
-    dayNotes: {},
-    essayHistory: [],
-    simuladoHistory: [],
-    lastActiveRealDate: toISO(new Date()),
-    customApiKey: keepKey
-  };
-  saveState();
+document.addEventListener('DOMContentLoaded', () => {
   viewingDayIndex = 0;
-  closeAppModal();
-  renderApp();
-}
-
-let toastTimeout;
-function showToast(badge, msg) {
-  const toast = document.getElementById('xp-toast');
-  document.getElementById('toast-badge').textContent = badge;
-  document.getElementById('toast-msg').textContent = msg;
-  toast.classList.remove('translate-y-20', 'opacity-0');
-  clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => {
-    toast.classList.add('translate-y-20', 'opacity-0');
-  }, 2400);
-}
-
-window.onload = function () {
   populateEssayTopics();
   updateNotificationButton();
-  viewingDayIndex = getEffectiveTodayIndex();
   renderApp();
-
-  const stats = evaluateProgress();
-  if (stats.missedDays.length > 0) {
-    triggerHardReminderNotification(stats.missedDays.length);
-  }
-};
+});
