@@ -914,7 +914,8 @@ function loadState() {
         simuladoHistory: parsed.simuladoHistory || [],
         lastActiveRealDate: parsed.lastActiveRealDate || toISO(new Date()),
         customApiKey: parsed.customApiKey || '',
-        lastCycleAlertKey: parsed.lastCycleAlertKey || ''
+        lastCycleAlertKey: parsed.lastCycleAlertKey || '',
+        tafVideos: parsed.tafVideos || {}
       };
     }
   } catch (e) {}
@@ -926,7 +927,8 @@ function loadState() {
     simuladoHistory: [],
     lastActiveRealDate: toISO(new Date()),
     customApiKey: '',
-    lastCycleAlertKey: ''
+    lastCycleAlertKey: '',
+        tafVideos: {}
   };
 }
 
@@ -1357,9 +1359,174 @@ function renderApp(emitirAlerta = false) {
   if (elNotes) elNotes.value = appState.dayNotes[currentDay.iso] || '';
 
   renderSubjectsProgress(stats.subjectStats);
+  renderTafGuideSection(currentDay);
   renderEssayHistory();
   renderSimuladoHistory();
   renderAlertaCiclo7Dias(emitirAlerta);
+}
+
+const TAF_EXERCISES_GUIDE = {
+  corrida: {
+    title: 'Corrida de 12 Minutos (Resistência Aeróbica)',
+    summary: 'Mantenha ritmo constante sem parar de vez; alterne trote e caminhada rápida se precisar recuperar o fôlego, mas sem caminhar lento sem objetivo.',
+    execution: [
+      'Aqueça 5 a 8 minutos antes (mobilidade de tornozelos, quadril e trote leve).',
+      'Divida o tempo em blocos (ex.: 4 blocos de 3 minutos) para controlar o ritmo.',
+      'Respire de forma ritmada (puxando e soltando o ar sem prender) e evite disparar no 1º minuto.',
+      'Nos últimos 2 minutos, acelere dentro do que sobrar de fôlego.'
+    ],
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=9xJ6l4sP0V4'
+  },
+  barra_flexao: {
+    title: 'Barra Fixa / Flexão de Braços (Força de Membros Superiores)',
+    summary: 'Execute amplitude completa com controle do tronco, sem balançar o corpo (sem kipping) e mantendo o abdômen firme.',
+    execution: [
+      'Posicione as mãos na largura dos ombros (ou conforme o padrão do edital).',
+      'Desça controlando o movimento até o ângulo exigido e empurre/puxe até a extensão.',
+      'Mantenha glúteos e abdômen contraídos para não arquear a lombar.',
+      'Faça séries próximas da falha técnica, preservando sempre a postura.'
+    ],
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=t2b8t6p6G9I'
+  },
+  abdominal: {
+    title: 'Abdominal Remador (Força / Resistência do Core)',
+    summary: 'Coordene a subida do tronco com a flexão dos joelhos até os cotovelos encostarem ou passarem da linha dos joelhos, conforme a regra.',
+    execution: [
+      'Deite de barriga para cima com pernas estendidas e braços estendidos atrás da cabeça.',
+      'Suba o tronco soltando o ar enquanto puxa os joelhos em direção ao peito.',
+      'Retorne devagar sem bater os calcanhares ou a cabeça com força no chão.',
+      'Mantenha ritmo constante em vez de perder a amplitude.'
+    ],
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=5nO7k9V0x6A'
+  },
+  mobilidade: {
+    title: 'Recuperação Ativa, Alongamento & Simulado Físico',
+    summary: 'Use dias de descanso ativo para soltar musculatura e dias de simulado físico para testar a sequência de provas no mesmo dia.',
+    execution: [
+      'Faça alongamentos leves sustentando 20 a 30 segundos sem quicar.',
+      'Em simulado físico, respeite os intervalos previstos entre cada teste.',
+      'Hidrate-se bem antes e depois do treino e anote suas marcas.'
+    ],
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=2vN8m4L9c1E'
+  }
+};
+
+function getTafGuideForTask(taskText) {
+  const lower = (taskText || '').toLowerCase();
+  if (lower.includes('corrida')) return { key: 'corrida', ...TAF_EXERCISES_GUIDE.corrida };
+  if (lower.includes('barra') || lower.includes('flexão') || lower.includes('flexao')) return { key: 'barra_flexao', ...TAF_EXERCISES_GUIDE.barra_flexao };
+  if (lower.includes('abdominal')) return { key: 'abdominal', ...TAF_EXERCISES_GUIDE.abdominal };
+  return { key: 'mobilidade', ...TAF_EXERCISES_GUIDE.mobilidade };
+}
+
+function toYoutubeEmbedUrl(rawUrl) {
+  if (!rawUrl) return '';
+  const trimmed = rawUrl.trim();
+  const watchMatch = trimmed.match(/[?&]v=([a-zA-Z0-9_-]{6,})/);
+  if (watchMatch) return `https://www.youtube.com/embed/${watchMatch[1]}`;
+  const shortMatch = trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{6,})/);
+  if (shortMatch) return `https://www.youtube.com/embed/${shortMatch[1]}`;
+  const shortsMatch = trimmed.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{6,})/);
+  if (shortsMatch) return `https://www.youtube.com/embed/${shortsMatch[1]}`;
+  if (trimmed.includes('youtube.com/embed/')) return trimmed;
+  return '';
+}
+
+function saveTafVideoLink(exerciseKey, inputId) {
+  const inputEl = document.getElementById(inputId);
+  if (!inputEl) return;
+  appState.tafVideos = appState.tafVideos || {};
+  appState.tafVideos[exerciseKey] = inputEl.value.trim();
+  saveState();
+  renderApp();
+  showToast('🎥 Vídeo TAF', 'Link do exercício salvo!');
+}
+
+function renderTafGuideSection(currentDay) {
+  const containerId = 'taf-guide-panel';
+  let panel = document.getElementById(containerId);
+  const tasksList = document.getElementById('daily-tasks-list');
+  if (!tasksList) return;
+
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = containerId;
+    panel.className = 'mt-4 p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4';
+    tasksList.insertAdjacentElement('afterend', panel);
+  }
+
+  const tafTasks = currentDay.tasks.filter(t => t.subject === 'taf');
+  if (tafTasks.length === 0) {
+    panel.classList.add('hidden');
+    return;
+  }
+
+  panel.classList.remove('hidden');
+  appState.tafVideos = appState.tafVideos || {};
+
+  panel.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/80 pb-2.5">
+      <div>
+        <span class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-600 text-white">🏃 Guia Prático do TAF</span>
+        <h4 class="text-sm sm:text-base font-extrabold text-slate-900 mt-1">Como executar o treino físico de hoje + Vídeo de referência</h4>
+      </div>
+    </div>
+    <div class="space-y-4">
+      ${tafTasks.map((task, idx) => {
+        const guide = getTafGuideForTask(task.text);
+        const savedUrl = appState.tafVideos[guide.key];
+        const activeUrl = (savedUrl !== undefined && savedUrl !== '') ? savedUrl : guide.defaultVideoUrl;
+        const embedUrl = toYoutubeEmbedUrl(activeUrl);
+        const inputId = `taf-video-input-${guide.key}-${idx}`;
+
+        return `
+          <div class="p-4 rounded-xl bg-white border border-emerald-200/90 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h5 class="text-sm font-extrabold text-slate-900">${guide.title}</h5>
+              <span class="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-md">${task.text}</span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">${guide.summary}</p>
+            <ol class="list-decimal list-inside text-xs sm:text-sm text-slate-800 space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-100">
+              ${guide.execution.map(step => `<li>${step}</li>`).join('')}
+            </ol>
+
+            ${embedUrl ? `
+              <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-950 aspect-video">
+                <iframe
+                  src="${embedUrl}"
+                  title="${guide.title}"
+                  class="w-full h-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowfullscreen
+                ></iframe>
+              </div>
+            ` : `
+              <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                Cole um link válido do YouTube abaixo para exibir o player do exercício aqui.
+              </div>
+            `}
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+              <input
+                type="url"
+                id="${inputId}"
+                value="${activeUrl}"
+                placeholder="Cole aqui o link do YouTube do exercício..."
+                class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+              <button
+                type="button"
+                onclick="saveTafVideoLink('${guide.key}', '${inputId}')"
+                class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 cursor-pointer"
+              >
+                Salvar Vídeo
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
 }
 
 function renderSubjectsProgress(subjectStats) {
@@ -2133,7 +2300,8 @@ function importBackupCode() {
       simuladoHistory: parsed.simuladoHistory || [],
       lastActiveRealDate: toISO(new Date()),
       customApiKey: parsed.customApiKey || appState.customApiKey || '',
-      lastCycleAlertKey: parsed.lastCycleAlertKey || ''
+      lastCycleAlertKey: parsed.lastCycleAlertKey || '',
+        tafVideos: parsed.tafVideos || {}
     };
     saveState();
     viewingDayIndex = getEffectiveTodayIndex();
