@@ -20,6 +20,24 @@ body {
   color: #0f172a;
 }
 
+/* Alerta visual de 7 dias (Simulado livre + Redação semanal) */
+#alerta-ciclo-7dias {
+  animation: pulseAviso7Dias 2.4s ease-in-out infinite;
+}
+
+#alerta-ciclo-7dias:hover {
+  animation: none;
+}
+
+@keyframes pulseAviso7Dias {
+  0%, 100% {
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.22);
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -37,5 +55,3 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
-
-  
