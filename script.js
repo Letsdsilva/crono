@@ -3,40 +3,7 @@ const CALC_BASE_DATE_ISO = '2026-11-30';
 const TARGET_END_DATE_ISO = '2027-02-27';
 const XP_PER_LESSON = 10;
 const SIMULADO_EVERY_N_DAYS = 7;
-const STORAGE_KEY = 'pm_estudos_completo_v9';
-
-const CHARGE_CONFIGS = {
-  '09:00': {
-    icon: '🚨',
-    title: 'COBRANÇA DAS 09H • HORA DE ASSISTIR AULA!',
-    badge: 'Chamada 09:00',
-    message: 'As aulas começam às 09h00! Abra a matéria, assista a aula do curso, faça 15 perguntas + TAF e marque aqui.',
-    quotes: [
-      '"JÁ DEU 09H! PARA DE ENROLAR E VAI ASSISTIR AULA AGORA!"',
-      '"09H NA CONTA! QUEM QUER FARDA NÃO ESPERA VONTADE, TIQUE SUA MISSÃO."'
-    ]
-  },
-  '17:00': {
-    icon: '⏰',
-    title: 'COBRANÇA DAS 17H • NÃO DEIXE ACUMULAR!',
-    badge: 'Chamada 17:00',
-    message: 'Já são 17h! Garanta a aula do curso, responda as 15 perguntas e cumpra o TAF de hoje.',
-    quotes: [
-      '"17H NA TELA! SE AINDA NÃO FEZ A MISSÃO DE HOJE, VAI ACUMULAR!"',
-      '"JÁ SÃO 17H! BATE A META E MARQUE O XP."'
-    ]
-  },
-  '21:00': {
-    icon: '🛑',
-    title: 'HORA LIMITE 21H • ÚLTIMA CHAMADA DO DIA!',
-    badge: 'Limite 21:00',
-    message: 'Hora limite das 21h00! Feche a aula do curso, as 15 perguntas e o TAF antes de encerrar o dia.',
-    quotes: [
-      '"HORA LIMITE 21H! ÚLTIMA CHANCE DO DIA PRA TIQUEAR A MISSÃO!"',
-      '"21H • HORA LIMITE! FOCO TOTAL E DEVER CUMPRIDO."'
-    ]
-  }
-};
+const STORAGE_KEY = 'pm_estudos_completo_v10';
 
 const TAF_PLANS = [
   {
@@ -129,8 +96,7 @@ function loadState() {
         subjectNotes: parsed.subjectNotes || {},
         essayHistory: parsed.essayHistory || [],
         simuladoHistory: parsed.simuladoHistory || [],
-        customApiKey: parsed.customApiKey || '',
-        notifiedSlots: parsed.notifiedSlots || {}
+        customApiKey: parsed.customApiKey || ''
       };
     }
   } catch (e) {}
@@ -142,13 +108,14 @@ function loadState() {
     subjectNotes: {},
     essayHistory: [],
     simuladoHistory: [],
-    customApiKey: '',
-    notifiedSlots: {}
+    customApiKey: ''
   };
 }
 
 function saveState() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  } catch (e) {}
 }
 
 let appState = loadState();
@@ -158,92 +125,13 @@ let currentSimuladoQuestions = [];
 function getApiKey() {
   return (appState.customApiKey && appState.customApiKey.trim()) || '';
 }
+
 function saveApiKey() {
   appState.customApiKey = document.getElementById('api-key-input').value.trim();
   saveState();
   const status = document.getElementById('api-key-status');
   status.classList.remove('hidden');
   setTimeout(() => status.classList.add('hidden'), 2500);
-}
-
-function emitAlertSoundAndVibrate(slotKey) {
-  try {
-    if (navigator.vibrate) {
-      navigator.vibrate(slotKey === '21:00' ? [300, 120, 300] : [250, 120, 250]);
-    }
-  } catch (e) {}
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(slotKey === '21:00' ? 880 : 660, now);
-    gain.gain.setValueAtTime(0.1, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.26);
-  } catch (e) {}
-}
-
-function enableAlertsAndSound() {
-  emitAlertSoundAndVibrate('09:00');
-  if (!('Notification' in window)) return;
-  Notification.requestPermission().then(() => updateAlertsButton());
-}
-
-function updateAlertsButton() {
-  const btn = document.getElementById('btn-enable-alerts');
-  if (btn && 'Notification' in window && Notification.permission === 'granted') {
-    btn.textContent = '🔔 09h/17h/21h Ativos';
-  }
-}
-
-function getBannerSlotForCurrentHour(hour) {
-  if (hour >= 21) return '21:00';
-  if (hour >= 17) return '17:00';
-  if (hour >= 9) return '09:00';
-  return null;
-}
-
-function triggerScheduleCharge(slotKey = '09:00', forceBanner = false) {
-  const cfg = CHARGE_CONFIGS[slotKey] || CHARGE_CONFIGS['09:00'];
-  const stats = evaluateProgress();
-  const quote = cfg.quotes[stats.totalDone % cfg.quotes.length];
-  const banner = document.getElementById('schedule-charge-alert');
-  if (banner) {
-    document.getElementById('charge-alert-icon').textContent = cfg.icon;
-    document.getElementById('charge-alert-title').textContent = cfg.title;
-    document.getElementById('charge-alert-badge').textContent = cfg.badge;
-    document.getElementById('charge-alert-message').textContent = `${cfg.message} (${stats.totalDone}/${stats.totalAvailable} missões)`;
-    document.getElementById('charge-alert-quote').textContent = quote;
-    banner.classList.remove('hidden');
-    if (forceBanner) banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-  emitAlertSoundAndVibrate(slotKey);
-  showToast(`${cfg.icon} ${cfg.badge}`, 'Alerta emitido!');
-}
-
-function checkScheduleAlerts() {
-  const now = new Date();
-  const bannerSlot = getBannerSlotForCurrentHour(now.getHours());
-  const banner = document.getElementById('schedule-charge-alert');
-  const stats = evaluateProgress();
-  if (!bannerSlot) {
-    if (banner) banner.classList.add('hidden');
-  } else if (banner) {
-    const cfg = CHARGE_CONFIGS[bannerSlot];
-    document.getElementById('charge-alert-icon').textContent = cfg.icon;
-    document.getElementById('charge-alert-title').textContent = cfg.title;
-    document.getElementById('charge-alert-badge').textContent = cfg.badge;
-    document.getElementById('charge-alert-message').textContent = `${cfg.message} (${stats.totalDone}/${stats.totalAvailable} missões)`;
-    document.getElementById('charge-alert-quote').textContent = cfg.quotes[stats.totalDone % cfg.quotes.length];
-    banner.classList.remove('hidden');
-  }
 }
 
 function evaluateProgress() {
@@ -316,7 +204,6 @@ function renderApp() {
   renderSubjectsProgressGrid(stats.perSubject, stats.totalDone, stats.totalAvailable);
   renderEssayHistory();
   renderSimuladoHistory();
-  checkScheduleAlerts();
 }
 
 function renderSubjectTabs(perSubject) {
@@ -478,4 +365,413 @@ function toggleMissionStep(subjectKey, index, stepKey, reopenModal = false) {
 
   const allDone = steps.aula && steps.perguntas15 && steps.taf;
   if (allDone && !appState.completedLessons[lessonId]) {
-    appState.completedLessons[lessonId] = true
+    appState.completedLessons[lessonId] = true;
+    showToast('+10 XP', '3 missões concluídas!');
+  } else if (!allDone && appState.completedLessons[lessonId]) {
+    delete appState.completedLessons[lessonId];
+  }
+  saveState();
+  renderApp();
+  if (reopenModal) openMissionModal(subjectKey, index);
+}
+
+function setWholeMissionCompleted(lessonId, complete, subjectKey, index) {
+  const steps = ensureMissionSteps(lessonId);
+  steps.aula = complete;
+  steps.perguntas15 = complete;
+  steps.taf = complete;
+  if (complete) {
+    appState.completedLessons[lessonId] = true;
+    showToast('+10 XP', 'Aula concluída!');
+  } else {
+    delete appState.completedLessons[lessonId];
+  }
+  saveState();
+  renderApp();
+  openMissionModal(subjectKey, index);
+}
+
+function renderSubjectsProgressGrid(perSubject, totalDoneAll, totalAvailableAll) {
+  document.getElementById('subjects-progress-grid').innerHTML = SUBJECTS_CONFIG.map(subj => {
+    const { done, total } = perSubject[subj.key];
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    return `
+      <button type="button" onclick="selectSubject('${subj.key}')" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 space-y-2 text-left transition-all">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-base">${subj.icon}</span>
+            <span class="text-xs sm:text-sm font-bold text-slate-800 truncate">${subj.name}</span>
+          </div>
+          <span class="text-xs font-extrabold text-slate-900 shrink-0">${done}/${total}</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div class="h-full ${subj.color} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+        </div>
+      </button>
+    `;
+  }).join('');
+  document.getElementById('overall-lessons-badge').textContent = `${totalDoneAll} / ${totalAvailableAll} missões totais`;
+}
+
+function selectSubject(key) {
+  appState.activeSubjectKey = key;
+  saveState();
+  renderApp();
+}
+
+function toggleLesson(lessonId, isChecked) {
+  const steps = ensureMissionSteps(lessonId);
+  steps.aula = isChecked;
+  steps.perguntas15 = isChecked;
+  steps.taf = isChecked;
+  if (isChecked) {
+    appState.completedLessons[lessonId] = true;
+    showToast('+10 XP', 'Missão concluída!');
+  } else {
+    delete appState.completedLessons[lessonId];
+  }
+  saveState();
+  renderApp();
+}
+
+let noteTimeout;
+function saveSubjectNote() {
+  appState.subjectNotes[appState.activeSubjectKey] = document.getElementById('subject-notes-input').value;
+  saveState();
+  const badge = document.getElementById('notes-saved-badge');
+  badge.classList.remove('opacity-0');
+  clearTimeout(noteTimeout);
+  noteTimeout = setTimeout(() => badge.classList.add('opacity-0'), 1500);
+}
+
+async function generateSimulado() {
+  const errBox = document.getElementById('simulado-error');
+  errBox.classList.add('hidden');
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    errBox.textContent = '⚠️ Configure sua Chave API Gemini em "📲 App / IA".';
+    errBox.classList.remove('hidden');
+    return;
+  }
+  const count = parseInt(document.getElementById('simulado-q-count').value, 10) || 10;
+  const btn = document.getElementById('btn-generate-simulado');
+  btn.disabled = true;
+  btn.textContent = 'Gerando simulado...';
+  document.getElementById('simulado-quiz-container').classList.add('hidden');
+  document.getElementById('simulado-result-box').classList.add('hidden');
+
+  const prompt = `Banca PM (estilo VUNESP). Gere ${count} questões de múltipla escolha (5 alternativas A-E) sobre Português, Matemática/RLM, Direito, Atualidades e Informática.`;
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              questoes: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    numero: { type: 'INTEGER' },
+                    materia: { type: 'STRING' },
+                    enunciado: { type: 'STRING' },
+                    alternativas: { type: 'ARRAY', items: { type: 'STRING' } },
+                    corretaIndex: { type: 'INTEGER' },
+                    explicacao: { type: 'STRING' }
+                  },
+                  required: ['numero', 'materia', 'enunciado', 'alternativas', 'corretaIndex', 'explicacao']
+                }
+              }
+            },
+            required: ['questoes']
+          }
+        }
+      })
+    });
+    const json = await res.json();
+    const parsed = JSON.parse(json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    currentSimuladoQuestions = parsed.questoes || [];
+    renderSimuladoQuestions();
+  } catch (e) {
+    errBox.textContent = 'Erro ao gerar simulado. Confira sua chave de API.';
+    errBox.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🎯 Gerar Novo Simulado PM';
+  }
+}
+
+function renderSimuladoQuestions() {
+  const letters = ['A', 'B', 'C', 'D', 'E'];
+  document.getElementById('simulado-questions-list').innerHTML = currentSimuladoQuestions.map((q, qIdx) => `
+    <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-md bg-slate-900 text-white">Questão ${qIdx + 1}</span>
+        <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-md">${q.materia}</span>
+      </div>
+      <p class="text-sm font-semibold text-slate-900">${q.enunciado}</p>
+      <div class="space-y-2">
+        ${q.alternativas.map((alt, aIdx) => `
+          <label class="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer">
+            <input type="radio" name="sim-q-${qIdx}" value="${aIdx}" class="mt-0.5" />
+            <span class="text-xs sm:text-sm text-slate-800"><strong>${letters[aIdx]})</strong> ${alt.replace(/^[A-E]\)\s*/i, '')}</span>
+          </label>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+  document.getElementById('simulado-quiz-container').classList.remove('hidden');
+}
+
+function submitSimulado() {
+  const errBox = document.getElementById('simulado-error');
+  errBox.classList.add('hidden');
+  const answers = [];
+  for (let i = 0; i < currentSimuladoQuestions.length; i++) {
+    const sel = document.querySelector(`input[name="sim-q-${i}"]:checked`);
+    if (!sel) {
+      errBox.textContent = `Responda a Questão ${i + 1} antes de finalizar.`;
+      errBox.classList.remove('hidden');
+      return;
+    }
+    answers.push(parseInt(sel.value, 10));
+  }
+  let correct = 0;
+  const letters = ['A', 'B', 'C', 'D', 'E'];
+  document.getElementById('simulado-review-list').innerHTML = currentSimuladoQuestions.map((q, idx) => {
+    const ok = answers[idx] === q.corretaIndex;
+    if (ok) correct++;
+    return `
+      <div class="p-4 rounded-xl border ${ok ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'} space-y-1">
+        <div class="flex justify-between text-xs font-extrabold"><span>${ok ? '✅ Acertou' : '❌ Errou'} • Q${idx + 1} (${q.materia})</span><span>Sua: ${letters[answers[idx]]} | Gab: ${letters[q.corretaIndex]}</span></div>
+        <p class="text-xs text-slate-700">${q.explicacao}</p>
+      </div>
+    `;
+  }).join('');
+  const score = Math.round((correct / currentSimuladoQuestions.length) * 100);
+  document.getElementById('simulado-final-score').textContent = score;
+  document.getElementById('simulado-verdict-title').textContent = score >= 60 ? 'BOM DESEMPENHO NO SIMULADO!' : 'REVISE E CONTINUE!';
+  document.getElementById('simulado-instructor-feedback').textContent = `Você acertou ${correct} de ${currentSimuladoQuestions.length} questões.`;
+  document.getElementById('simulado-tips-list').innerHTML = '<li>Reforce os tópicos que errou e mantenha o ciclo de 7 dias.</li>';
+  appState.simuladoHistory.unshift({ date: getTodayBR(), score, correctCount: correct, total: currentSimuladoQuestions.length });
+  saveState();
+  renderSimuladoHistory();
+  document.getElementById('simulado-quiz-container').classList.add('hidden');
+  document.getElementById('simulado-result-box').classList.remove('hidden');
+}
+
+function renderSimuladoHistory() {
+  const box = document.getElementById('simulado-history-box');
+  if (!appState.simuladoHistory.length) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  document.getElementById('simulado-history-list').innerHTML = appState.simuladoHistory.slice(0, 6).map(item => `
+    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs sm:text-sm">
+      <span class="font-bold">Simulado (${item.correctCount}/${item.total}) • ${item.date}</span>
+      <span class="font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-white">${item.score}/100</span>
+    </div>
+  `).join('');
+}
+
+function populateEssayTopics() {
+  const select = document.getElementById('essay-topic-select');
+  PM_ESSAY_TOPICS.forEach(t => {
+    const opt = document.createElement('option');
+    opt.value = t;
+    opt.textContent = t;
+    select.appendChild(opt);
+  });
+}
+function selectPresetTopic(val) { if (val) document.getElementById('essay-topic').value = val; }
+function pickRandomTopic() {
+  const t = PM_ESSAY_TOPICS[Math.floor(Math.random() * PM_ESSAY_TOPICS.length)];
+  document.getElementById('essay-topic-select').value = t;
+  document.getElementById('essay-topic').value = t;
+}
+
+function handleImageUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxDim = 1600;
+      let w = img.width, h = img.height;
+      if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+      else if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      uploadedEssayImage = { base64: dataUrl.split(',')[1], mimeType: 'image/jpeg', fileName: file.name };
+      document.getElementById('photo-preview-img').src = dataUrl;
+      document.getElementById('photo-file-name').textContent = file.name;
+      document.getElementById('photo-upload-controls').classList.add('hidden');
+      document.getElementById('photo-preview-container').classList.remove('hidden');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearUploadedImage() {
+  uploadedEssayImage = null;
+  document.getElementById('photo-preview-container').classList.add('hidden');
+  document.getElementById('photo-upload-controls').classList.remove('hidden');
+}
+
+async function correctEssay() {
+  const errEl = document.getElementById('essay-error');
+  errEl.classList.add('hidden');
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    errEl.textContent = '⚠️ Configure sua Chave API Gemini em "📲 App / IA".';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  const topic = document.getElementById('essay-topic').value.trim();
+  const text = document.getElementById('essay-text').value.trim();
+  if (!uploadedEssayImage && (!text || text.length < 30)) {
+    errEl.textContent = 'Envie uma foto da redação ou digite um texto.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  const btn = document.getElementById('btn-correct-essay');
+  btn.disabled = true;
+  btn.textContent = 'Corrigindo...';
+  const parts = [];
+  if (uploadedEssayImage) parts.push({ inlineData: { mimeType: uploadedEssayImage.mimeType, data: uploadedEssayImage.base64 } });
+  parts.push({ text: `Corretor de redação PM. Tema: ${topic || 'Livre'}. ${text ? 'Texto: ' + text : 'Transcreva a foto e avalie de 0 a 100.'}` });
+
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              transcricao: { type: 'STRING' },
+              notaFinal: { type: 'INTEGER' },
+              resumoGeral: { type: 'STRING' },
+              gramatica: { type: 'OBJECT', properties: { nota: { type: 'INTEGER' }, comentario: { type: 'STRING' } }, required: ['nota', 'comentario'] },
+              estrutura: { type: 'OBJECT', properties: { nota: { type: 'INTEGER' }, comentario: { type: 'STRING' } }, required: ['nota', 'comentario'] },
+              argumentacao: { type: 'OBJECT', properties: { nota: { type: 'INTEGER' }, comentario: { type: 'STRING' } }, required: ['nota', 'comentario'] },
+              pontosFortes: { type: 'ARRAY', items: { type: 'STRING' } },
+              ondeMelhorar: { type: 'ARRAY', items: { type: 'STRING' } }
+            },
+            required: ['notaFinal', 'resumoGeral', 'gramatica', 'estrutura', 'argumentacao', 'pontosFortes', 'ondeMelhorar']
+          }
+        }
+      })
+    });
+    const json = await res.json();
+    const data = JSON.parse(json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    document.getElementById('result-score').textContent = data.notaFinal || 0;
+    document.getElementById('result-summary').textContent = data.resumoGeral || '';
+    const tBox = document.getElementById('transcription-box');
+    if (uploadedEssayImage && data.transcricao) {
+      document.getElementById('result-transcription').textContent = data.transcricao;
+      tBox.classList.remove('hidden');
+    } else { tBox.classList.add('hidden'); }
+    document.getElementById('score-gramatica').textContent = `${data.gramatica?.nota ?? 0}/30`;
+    document.getElementById('comment-gramatica').textContent = data.gramatica?.comentario || '';
+    document.getElementById('score-estrutura').textContent = `${data.estrutura?.nota ?? 0}/30`;
+    document.getElementById('comment-estrutura').textContent = data.estrutura?.comentario || '';
+    document.getElementById('score-argumentacao').textContent = `${data.argumentacao?.nota ?? 0}/40`;
+    document.getElementById('comment-argumentacao').textContent = data.argumentacao?.comentario || '';
+    document.getElementById('result-strengths').innerHTML = (data.pontosFortes || []).map(i => `<li>${i}</li>`).join('');
+    document.getElementById('result-improvements').innerHTML = (data.ondeMelhorar || []).map(i => `<li>${i}</li>`).join('');
+    appState.essayHistory.unshift({ date: getTodayBR(), topic: topic || 'Tema livre', score: data.notaFinal || 0 });
+    saveState();
+    renderEssayHistory();
+    document.getElementById('essay-result').classList.remove('hidden');
+  } catch (e) {
+    errEl.textContent = 'Erro ao corrigir redação. Confira sua chave de API.';
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Corrigir Redação';
+  }
+}
+
+function renderEssayHistory() {
+  const box = document.getElementById('essay-history-box');
+  if (!appState.essayHistory.length) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  document.getElementById('essay-history-list').innerHTML = appState.essayHistory.slice(0, 6).map(item => `
+    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs sm:text-sm">
+      <span class="font-bold truncate">${item.topic}</span>
+      <span class="font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 text-white shrink-0">${item.score}/100</span>
+    </div>
+  `).join('');
+}
+
+function switchTab(tab) {
+  ['cronograma', 'simulado', 'redacao'].forEach(t => {
+    document.getElementById(`section-${t}`).classList.toggle('hidden', t !== tab);
+    document.getElementById(`tab-btn-${t}`).className = `flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${t === tab ? 'tab-active' : 'tab-inactive'}`;
+  });
+}
+
+function openAppModal() {
+  document.getElementById('api-key-input').value = appState.customApiKey || '';
+  document.getElementById('app-modal').classList.remove('hidden');
+}
+function closeAppModal() { document.getElementById('app-modal').classList.add('hidden'); }
+
+function exportBackupCode() {
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(appState))));
+  if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => alert('Backup copiado!'));
+  else prompt('Copie:', code);
+}
+function importBackupCode() {
+  const code = prompt('Cole o código de backup:');
+  if (!code) return;
+  try {
+    const parsed = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+    appState = { ...appState, ...parsed };
+    saveState();
+    closeAppModal();
+    renderApp();
+  } catch (e) { alert('Código inválido.'); }
+}
+function resetAllProgress() {
+  if (!confirm('Zerar progresso?')) return;
+  const keepKey = appState.customApiKey || '';
+  localStorage.removeItem(STORAGE_KEY);
+  appState = loadState();
+  appState.customApiKey = keepKey;
+  saveState();
+  closeAppModal();
+  renderApp();
+}
+
+let toastTimeout;
+function showToast(badge, msg) {
+  const toast = document.getElementById('xp-toast');
+  document.getElementById('toast-badge').textContent = badge;
+  document.getElementById('toast-msg').textContent = msg;
+  toast.classList.remove('translate-y-20', 'opacity-0');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2200);
+}
+
+function initApp() {
+  populateEssayTopics();
+  renderApp();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initApp);
+} else {
+  initApp();
+}
