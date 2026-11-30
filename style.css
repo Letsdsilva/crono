@@ -1,33 +1,9 @@
+/* Estilos personalizados do aplicativo PM Estudos */
+/* Estilos personalizados do aplicativo PM Estudos • Rumo à Farda */
+
 body {
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', sans-serif;
   -webkit-tap-highlight-color: transparent;
-}
-
-.subjects-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
-}
-
-.subject-pill-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 800;
-  text-align: left;
-  border: 1px solid #e2e8f0;
-  background-color: #f8fafc;
-  color: #1e293b;
-}
-
-.subject-pill-btn.is-active {
-  background-color: #0f172a;
-  border-color: #0f172a;
-  color: #ffffff;
 }
 
 .tab-active {
@@ -36,10 +12,30 @@ body {
 }
 
 .tab-inactive {
-  background-color: #f1f5f9;
   color: #475569;
 }
 
-.mission-card-clickable {
-  cursor: pointer;
+.tab-inactive:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
 }
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+  
