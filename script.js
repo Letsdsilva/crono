@@ -657,7 +657,7 @@ const TAF_EXERCISES_GUIDE = {
       'Respire de forma ritmada (puxando e soltando o ar sem prender) e evite disparar no 1º minuto.',
       'Nos últimos 2 minutos, acelere dentro do que sobrar de fôlego.'
     ],
-    defaultVideoUrl: 'https://www.youtube.com/watch?v=9xJ6l4sP0V4'
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=0bWTWOpMsSo'
   },
   barra_flexao: {
     title: 'Barra Fixa / Flexão de Braços (Força de Membros Superiores)',
@@ -668,7 +668,7 @@ const TAF_EXERCISES_GUIDE = {
       'Mantenha glúteos e abdômen contraídos para não arquear a lombar.',
       'Faça séries próximas da falha técnica, preservando sempre a postura.'
     ],
-    defaultVideoUrl: 'https://www.youtube.com/watch?v=t2b8t6p6G9I'
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=QLCX9S8KQ90'
   },
   abdominal: {
     title: 'Abdominal Remador (Força / Resistência do Core)',
@@ -679,7 +679,7 @@ const TAF_EXERCISES_GUIDE = {
       'Retorne devagar sem bater os calcanhares ou a cabeça com força no chão.',
       'Mantenha ritmo constante em vez de perder a amplitude.'
     ],
-    defaultVideoUrl: 'https://www.youtube.com/watch?v=5nO7k9V0x6A'
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=FoE-VV84Mto'
   },
   mobilidade: {
     title: 'Recuperação Ativa, Alongamento & Simulado Físico',
@@ -689,7 +689,7 @@ const TAF_EXERCISES_GUIDE = {
       'Em simulado físico, respeite os intervalos previstos entre cada teste.',
       'Hidrate-se bem antes e depois do treino e anote suas marcas.'
     ],
-    defaultVideoUrl: 'https://www.youtube.com/watch?v=2vN8m4L9c1E'
+    defaultVideoUrl: 'https://www.youtube.com/watch?v=0R3rC-FQTWE'
   }
 };
 
@@ -699,6 +699,18 @@ function getTafGuideForTask(taskText) {
   if (lower.includes('barra') || lower.includes('flexão') || lower.includes('flexao')) return { key: 'barra_flexao', ...TAF_EXERCISES_GUIDE.barra_flexao };
   if (lower.includes('abdominal')) return { key: 'abdominal', ...TAF_EXERCISES_GUIDE.abdominal };
   return { key: 'mobilidade', ...TAF_EXERCISES_GUIDE.mobilidade };
+}
+
+
+function getYoutubeSearchUrl(exerciseKey, taskText) {
+  const queries = {
+    corrida: 'corrida 12 minutos taf pm sp como treinar ritmo',
+    barra_flexao: 'barra fixa taf pm sp execucao correta',
+    abdominal: 'abdominal remador taf pm sp execucao correta',
+    mobilidade: 'alongamento e simulado taf pm sp como fazer'
+  };
+  const q = encodeURIComponent(queries[exerciseKey] || `taf pm sp ${taskText || ''}`);
+  return `https://www.youtube.com/results?search_query=${q}`;
 }
 
 function toYoutubeEmbedUrl(rawUrl) {
@@ -761,7 +773,11 @@ function renderTafGuideSection(currentDay) {
         const embedUrl = toYoutubeEmbedUrl(activeUrl);
         const inputId = `taf-video-input-${guide.key}-${idx}`;
 
-        return `
+            const searchUrl = getYoutubeSearchUrl(guide.key, task.text);
+            const hasCustomSaved = !!(savedUrl && savedUrl.trim());
+            const directOpenUrl = hasCustomSaved ? savedUrl.trim() : searchUrl;
+
+            return `
           <div class="p-4 rounded-xl bg-white border border-emerald-200/90 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h5 class="text-sm font-extrabold text-slate-900">${guide.title}</h5>
@@ -772,21 +788,28 @@ function renderTafGuideSection(currentDay) {
               ${guide.execution.map(step => `<li>${step}</li>`).join('')}
             </ol>
 
-            ${embedUrl ? `
-              <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-950 aspect-video">
-                <iframe
-                  src="${embedUrl}"
-                  title="${guide.title}"
-                  class="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowfullscreen
-                ></iframe>
-              </div>
-            ` : `
-              <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                Cole um link válido do YouTube abaixo para exibir o player do exercício aqui.
-              </div>
-            `}
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <a
+                href="${directOpenUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+              >
+                ▶ ${hasCustomSaved ? 'Abrir vídeo salvo no YouTube' : 'Buscar vídeos no YouTube'}
+              </a>
+              ${hasCustomSaved ? `
+                <a
+                  href="${searchUrl}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-xs font-semibold text-emerald-800 underline"
+                >
+                  Ver outras opções no YouTube
+                </a>
+              ` : `
+                <span class="text-[11px] text-slate-500">Abre direto no YouTube sem link quebrado ou bloqueio de player.</span>
+              `}
+            </div>
 
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
               <input
