@@ -723,6 +723,8 @@ const XP_PER_TASK = 10;
 const PENALTY_MISSED_DAY = 15;
 const SIMULADO_CYCLE_DAYS = 7;
 const REDACAO_CYCLE_DAYS = 7;
+const WEEKLY_REDACAO_DOW = 4; // Quinta-feira (0=Dom ... 6=Sáb)
+
 const STORAGE_KEY = 'pm_estudos_v20_hoje';
 
 const SUBJECTS_CONFIG = [
@@ -1051,7 +1053,7 @@ function ensureBannerCiclo7Dias() {
       <div class="space-y-1 flex-1">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-md bg-amber-500 text-white">⏰ Alerta 7 Dias</span>
-          <span class="text-xs font-bold text-amber-900">Simulado livre • Cobrança a cada 7 dias</span>
+          <span class="text-xs font-bold text-amber-900">Simulado livre (alerta a cada 7d) • Redação 1x na semana (alerta a cada 7d)</span>
         </div>
         <div id="alerta-ciclo-7dias-lista" class="space-y-2 pt-1"></div>
       </div>
@@ -1090,7 +1092,7 @@ function renderAlertaCiclo7Dias(emitirAviso = false) {
       dataReferenciaISO: START_DATE_ISO,
       hojeISO,
       diasCiclo: REDACAO_CYCLE_DAYS,
-      nomeAtividade: 'Redação Semanal',
+      nomeAtividade: 'Redação Semanal (1x/sem)',
       abaDestino: 'redacao'
     })
   ].filter(a => a.alerta);
@@ -1255,7 +1257,7 @@ function renderApp(emitirAlerta = false) {
   if (elDayNum) elDayNum.textContent = `Dia ${currentDay.dayNumber} de ${CLOSED_SCHEDULE.length}${simLabel}`;
 
   const elDayTitle = document.getElementById('day-full-title');
-  if (elDayTitle) elDayTitle.textContent = `${currentDay.brDate} • ${currentDay.weekdayName}`;
+  if (elDayTitle) elDayTitle.textContent = `${currentDay.brDate} • ${currentDay.weekdayName} (${getDaySubjectsSummary(currentDay).shortText})`;
 
   const doneCount = currentDay.tasks.filter(t => appState.completedTasks[t.id]).length;
   const totalCount = currentDay.tasks.length;
@@ -1492,6 +1494,27 @@ async function generateDayReviewAI() {
   }
 }
 
+
+function getDaySubjectsSummary(dayObj) {
+  if (!dayObj || !Array.isArray(dayObj.tasks) || dayObj.tasks.length === 0) {
+    return { shortText: 'Geral', fullText: 'Geral' };
+  }
+  const seen = new Set();
+  const labels = [];
+  dayObj.tasks.forEach(t => {
+    const subj = SUBJECTS_CONFIG.find(s => s.key === t.subject);
+    if (subj && !seen.has(subj.key)) {
+      seen.add(subj.key);
+      const shortName = subj.name.split('/')[0].split(',')[0].trim();
+      labels.push(`${subj.icon} ${shortName}`);
+    }
+  });
+  return {
+    shortText: labels.slice(0, 2).join(' • '),
+    fullText: labels.join(' • ')
+  };
+}
+
 function openCalendarModal() {
   const todayISO = getEffectiveTodayISO();
   const container = document.getElementById('calendar-grid-container');
@@ -1527,6 +1550,7 @@ function openCalendarModal() {
           <span class="text-[10px] font-bold opacity-75">Dia ${d.dayNumber}</span>
         </div>
         <p class="text-[11px] opacity-80 truncate mt-0.5">${d.weekdayName}</p>
+        <p class="text-[10px] font-bold opacity-90 truncate mt-1">${getDaySubjectsSummary(d).fullText}</p>
         <span class="inline-block mt-1.5 text-[10px] font-extrabold uppercase">${label}</span>
       </button>
     `;
