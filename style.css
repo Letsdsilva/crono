@@ -5,6 +5,39 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+.subjects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.subject-pill-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: left;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #1e293b;
+  transition: all 0.15s ease;
+}
+
+.subject-pill-btn:hover {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.subject-pill-btn.is-active {
+  background-color: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
 .tab-active {
   background-color: #0f172a;
   color: #ffffff;
@@ -19,12 +52,10 @@ body {
   color: #0f172a;
 }
 
-/* Destaque suave para aulas concluídas */
 .lesson-done {
   transition: all 0.2s ease;
 }
 
-/* Destaque quando o ciclo de 7 aulas libera o simulado */
 .simulado-ready {
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35);
 }
